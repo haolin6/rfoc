@@ -1,0 +1,9 @@
+*.mat
+*.png
+*.jpg
+*.jpeg
+*.csv
+*.pyc
+__pycache__/
+.DS_Store
+

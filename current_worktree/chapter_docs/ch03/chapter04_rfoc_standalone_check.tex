@@ -1,0 +1,30 @@
+% Standalone compile harness for Chapter 4 RFOC boundary manuscript.
+% Intended command, when XeLaTeX is available:
+%   cd /Users/haolin6/Documents/paper-rfoc-explore/thesis_workflow/chapters/ch03
+%   xelatex chapter04_rfoc_standalone_check.tex
+%   bibtex chapter04_rfoc_standalone_check
+%   xelatex chapter04_rfoc_standalone_check.tex
+%   xelatex chapter04_rfoc_standalone_check.tex
+
+\documentclass[UTF8]{ctexbook}
+
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{hyperref}
+
+\begin{document}
+
+\frontmatter
+\tableofcontents
+
+\mainmatter
+\input{chapter04_rfoc_formal_manuscript_v1.tex}
+
+\bibliographystyle{plain}
+\bibliography{../../assets/bib/references}
+
+\end{document}

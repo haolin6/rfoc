@@ -1,0 +1,67 @@
+# CH03 RF-OC Tracking Smoke
+
+- Created at: `2026-07-02 02:57:08`
+- Scenario: `rf00_baseline` - RF00 current baseline
+- Phase: `formal`
+- MC runs: `50`
+- State: 15D INS-error-state skeleton `[dp,dv,dtheta,dbg,dba]`
+- Motion: CV truth with nominal INS mechanization
+- Measurement: single radar `rho, theta, phi`
+- Radar position: `[0.000, 0.000, 0.000]^T`
+
+- Stress window: `[0.00, 36.00] s`
+
+Design: Current CV truth, nominal INS mechanization, and one fixed radar at the origin.
+
+Hypothesis: Formalize the current negative result: RF-SUF should remain close to CKF and K gain should remain near zero if the clean scene is not activating RF.
+
+## Summary Table
+
+| Algorithm | valid runs | pos RMSE / m | vel RMSE / m/s | mean NIS | NIS 95% | RF post cov relerr max | mean OC pos trace |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| CKF-15D | 50 | 49.4749 | 4.70606 | 3.0034 | 0.950 | 3.428e-15 | 0.000e+00 |
+| RF-SUF-only-15D | 50 | 49.4749 | 4.70605 | 3.0034 | 0.950 | 3.674e-08 | 0.000e+00 |
+| RF-SUF+PosOC-15D | 50 | 51.2134 | 5.31354 | 2.62877 | 0.971 | 3.212e-08 | 3.686e+02 |
+| RF-SUF+GeomOC-15D | 50 | 49.7528 | 4.92283 | 2.8007 | 0.962 | 4.587e-08 | 1.058e+02 |
+
+## Stress-Window RMSE
+
+| Algorithm | stress pos RMSE / m | stress vel RMSE / m/s |
+| --- | ---: | ---: |
+| CKF-15D | 49.4749 | 4.70606 |
+| RF-SUF-only-15D | 49.4749 | 4.70605 |
+| RF-SUF+PosOC-15D | 51.2134 | 5.31354 |
+| RF-SUF+GeomOC-15D | 49.7528 | 4.92283 |
+
+## NEES / Coverage
+
+| Algorithm | pos NEES | vel NEES | pos 95% coverage | vel 95% coverage |
+| --- | ---: | ---: | ---: | ---: |
+| CKF-15D | 3.28576 | 3.41811 | 0.930 | 0.930 |
+| RF-SUF-only-15D | 3.28578 | 3.41784 | 0.930 | 0.930 |
+| RF-SUF+PosOC-15D | 1.7385 | 1.85557 | 0.992 | 0.993 |
+| RF-SUF+GeomOC-15D | 2.38412 | 2.26819 | 0.970 | 0.986 |
+
+## RF Reference Diagnostic
+
+| Algorithm | Pzz used/std err | Pxz used/std err | K used/std err | K better fraction | K gain |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| CKF-15D | 7.124e-02 / 7.124e-02 | 1.761e-01 / 1.761e-01 | 8.840e-02 / 8.840e-02 | 0.000 | 0.000 |
+| RF-SUF-only-15D | 7.124e-02 / 7.124e-02 | 1.761e-01 / 1.761e-01 | 8.840e-02 / 8.840e-02 | 0.491 | -0.000 |
+| RF-SUF+PosOC-15D | 7.109e-02 / 7.110e-02 | 1.821e-01 / 1.821e-01 | 7.685e-02 / 7.685e-02 | 0.467 | -0.000 |
+| RF-SUF+GeomOC-15D | 7.127e-02 / 7.127e-02 | 1.416e-01 / 1.416e-01 | 8.723e-02 / 8.723e-02 | 0.486 | -0.000 |
+
+## Fisher / pseudo-CRLB Proxy
+
+| Algorithm | pos rank | vel rank | trace info pos | trace info vel | pseudo CRLB pos | pseudo CRLB vel |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CKF-15D | 3.000 | 0.000 | 4.094e-03 | 0.000e+00 | 4.375e+03 | Inf |
+| RF-SUF-only-15D | 3.000 | 0.000 | 4.094e-03 | 0.000e+00 | 4.375e+03 | Inf |
+| RF-SUF+PosOC-15D | 3.000 | 0.000 | 4.094e-03 | 0.000e+00 | 4.375e+03 | Inf |
+| RF-SUF+GeomOC-15D | 3.000 | 0.000 | 4.094e-03 | 0.000e+00 | 4.375e+03 | Inf |
+
+## Interpretation Boundary
+
+- This run verifies that RF-SUF / RF-OC can be executed with radar `rho/theta/phi` measurements.
+- `PosOC` replaces the old SAR `VelOC` because `rho/theta/phi` has no direct Doppler/range-rate channel.
+- Reference diagnostics, NEES/coverage, and Fisher proxies are now included, but this is still a smoke migration rather than final RF-OC superiority evidence.

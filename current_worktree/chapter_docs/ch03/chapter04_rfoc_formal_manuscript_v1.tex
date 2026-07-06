@@ -1,0 +1,291 @@
+% Chapter 4 RFOC formal manuscript fragment.
+% Requires: amsmath, graphicx, booktabs, longtable, array.
+% Chinese text is intended for XeLaTeX/ctex or the final university template.
+
+\chapter{INS + 雷达三维位置量测下的 RFOC 适用边界验证}
+\label{chap:rfoc_boundary}
+
+\section{场景建模与迁移验证问题}
+\label{sec:rfoc_scene}
+
+本章研究 INS 辅助雷达跟踪场景下 RFOC 的适用边界。系统采用 15 维 INS 误差状态：
+\begin{equation}
+\delta x_k =
+\begin{bmatrix}
+\delta p_k^T & \delta v_k^T & \delta \theta_k^T &
+\delta b_{g,k}^T & \delta b_{a,k}^T
+\end{bmatrix}^T .
+\tag{4-1}
+\end{equation}
+其中，$\delta p_k$、$\delta v_k$、$\delta \theta_k$、$\delta b_{g,k}$ 和 $\delta b_{a,k}$ 分别表示位置误差、速度误差、姿态误差、陀螺零偏误差和加速度计零偏误差。基础雷达量测为距离、方位角和俯仰角：
+\begin{equation}
+z_k =
+\begin{bmatrix}
+\rho_k & \theta_k & \phi_k
+\end{bmatrix}^T + n_k,\quad
+n_k \sim \mathcal{N}(0,R_k),
+\tag{4-2}
+\end{equation}
+其中：
+\begin{equation}
+\rho_k=\|p_k-r_k\|,\quad
+\theta_k=\operatorname{atan2}(p_{y,k}-r_{y,k},p_{x,k}-r_{x,k}),
+\tag{4-3}
+\end{equation}
+\begin{equation}
+\phi_k =
+\operatorname{atan2}
+\left(
+p_{z,k}-r_{z,k},
+\sqrt{(p_{x,k}-r_{x,k})^2+(p_{y,k}-r_{y,k})^2}
+\right).
+\tag{4-4}
+\end{equation}
+
+式 (4-2) 到式 (4-4) 的量测主要直接约束目标相对位置，并不直接给出速度、姿态和惯性器件误差。相比之下，北京 SAR/INS 正例中的 \texttt{range+Doppler} 量测包含径向速度信息：
+\begin{equation}
+z^{rd}_k =
+\begin{bmatrix}
+\rho_k & \dot{\rho}_k
+\end{bmatrix}^T+n^{rd}_k,\quad
+\dot{\rho}_k =
+\frac{(p_k-r_k)^T(v_k-v_{r,k})}{\|p_k-r_k\|}.
+\tag{4-5}
+\end{equation}
+
+已有 ROCRCKF/RF-SUF 文献表明，后验 sigma 点继承和无重采样传播可以在 GNSS/INS 等非线性组合导航问题中保留额外的点云结构信息 \cite{Cui2023ROCRCKF,Cui2019SigmaPointUpdate,Cui2021HighDegreeRFSUF}。但是，式 (4-2) 的 $\rho/\theta/\phi$ 三维位置量测与式 (4-5) 的 \texttt{range+Doppler} 量测并不等价。因此，不能将 SAR/INS 正例中的 RFOC 收益直接外推到当前雷达跟踪场景，必须重新验证 RF 点云是否能在新的量测统计中形成收益。
+
+\section{RF-SUF 与 OC 的诊断指标}
+\label{sec:rfoc_diagnostics}
+
+标准 CKF 在每一拍预测协方差上重新生成 cubature 点：
+\begin{equation}
+X^{-}_{\mathrm{CKF},k,i}
+=\hat{x}^{-}_k+S^{-}_k\xi_i,\quad
+S^{-}_k(S^{-}_k)^T=P^{-}_k .
+\tag{4-6}
+\end{equation}
+RF-SUF 则保留上一拍后验点云并经动力学传播：
+\begin{equation}
+X^{-}_{\mathrm{RF},k,i}
+=f\left(X^{+}_{\mathrm{RF},k-1,i}\right).
+\tag{4-7}
+\end{equation}
+
+两类点云可以具有接近的预测均值和协方差，但其点云方向结构不同。为判断这种结构差异是否被量测模型利用，本文对任意一组预测点云计算：
+\begin{equation}
+Z_{k,i}=h(X^-_{k,i}),\quad
+\bar{z}_k=\sum_i w_i Z_{k,i},
+\tag{4-8}
+\end{equation}
+\begin{equation}
+P_{zz,k}=\sum_i w_i(Z_{k,i}-\bar{z}_k)(Z_{k,i}-\bar{z}_k)^T,\quad
+P_{xz,k}=\sum_i w_i(X^-_{k,i}-\hat{x}^{-}_k)(Z_{k,i}-\bar{z}_k)^T,
+\tag{4-9}
+\end{equation}
+\begin{equation}
+K_k=P_{xz,k}(P_{zz,k}+R_k)^{-1}.
+\tag{4-10}
+\end{equation}
+
+CKF 和 sigma-point 类滤波的基础可参考 \cite{Arasaratnam2009CubatureKalmanFilters,Julier2004UnscentedFiltering}。本章不只观察 RMSE，而是以 high-sample reference 为准，比较 RF 点云和标准 CKF 点云得到的 Kalman gain 是否更接近 reference：
+\begin{equation}
+e^{used}_{K,k}=
+\frac{\|K^{used}_k-K^{ref}_k\|_F}{\|K^{ref}_k\|_F},\quad
+e^{std}_{K,k}=
+\frac{\|K^{std}_k-K^{ref}_k\|_F}{\|K^{ref}_k\|_F}.
+\tag{4-11}
+\end{equation}
+进一步定义：
+\begin{equation}
+\mathrm{Kbetter}=
+\frac{1}{N_u}\sum_{k=1}^{N_u}
+\mathbf{1}(e^{used}_{K,k}<e^{std}_{K,k}),\quad
+\mathrm{Kgain}=
+\frac{1}{N_u}\sum_{k=1}^{N_u}
+\frac{e^{std}_{K,k}-e^{used}_{K,k}}{e^{std}_{K,k}} .
+\tag{4-12}
+\end{equation}
+
+当 \texttt{Kbetter} 超过筛选线且 \texttt{Kgain} 为正时，说明 RF 点云在当前量测统计中比标准 CKF 点云更接近 reference。若这两个机制指标没有改善，即使 NEES、coverage 或单次 RMSE 有变化，也不能直接归因于 RF-SUF。
+
+OC 模块采用协方差补偿形式：
+\begin{equation}
+\Delta E_k=W_k^{1/2}K_kR_kK_k^T W_k^{1/2},\quad
+P^+_{OC,k}=P^+_k+\Delta E_k.
+\tag{4-13}
+\end{equation}
+其中 $W_k$ 是状态维度上的 OC 权重矩阵。Cui 2023 的 GNSS/INS 原设定中，位置和速度方向权重大于 1，姿态和传感器零偏方向权重为 0 \cite{Cui2023ROCRCKF}。但当前 $\rho/\theta/\phi$ 场景中，位置方向在单帧量测下已近似直接可观，因此不能直接照搬原始权重。为避免把 OC-alone 收益误写成 RF 收益，本章在 WeakVelOC、IndirectOC、PaperPVOC 和 NonPVOC 实验中均设置 CKF+OC-like 控制。若 CKF+OC-like 能复现同类一致性改善，则该结果只能解释为 OC 或协方差保守化作用。OC 与一致性滤波背景可参考 \cite{Huang2010ObservabilityRules,Huang2009FirstEstimatesJacobian}。
+
+\section{Fisher 信息与可观性解释}
+\label{sec:rfoc_observability}
+
+为解释不同量测通道对状态子空间的约束差异，本文使用 Fisher 信息或 pseudo-CRLB 代理进行可观性解释。单帧线性化 Fisher 信息为：
+\begin{equation}
+I_{1,k}=H_k^T R_k^{-1}H_k.
+\tag{4-14}
+\end{equation}
+对简化的 $[p^T,v^T]^T$ 代理状态，多帧累计信息可写为：
+\begin{equation}
+I_N=\sum_{k=1}^{N}J_k^TR_k^{-1}J_k,\quad
+\mathrm{pCRLB}_{p}=\operatorname{tr}(I_{N,p}^{-1}),\quad
+\mathrm{pCRLB}_{v}=\operatorname{tr}(I_{N,v}^{-1}).
+\tag{4-15}
+\end{equation}
+
+Fisher 信息和 CRLB 的基础可参考 \cite{Kay1993EstimationTheory}，雷达跟踪量测与评价指标可参考 \cite{BarShalom2002EstimationTrackingNavigation}。 \texttt{range-azimuth-elevation} 类三维位置量测的雷达目标跟踪场景可参考 \cite{Li2025RangeAzimuthElevationTracking}，\texttt{range-rate} / \texttt{rhodot} 量测背景可参考 \cite{Duan2005RangeRateTracking}。
+
+图 \ref{fig:ch04_rfoc_observability_proxy} 展示多帧可观性代理曲线，用于说明 $\rho/\theta/\phi$ 单帧不直接提供速度信息，但多帧动态传播可间接累积速度约束。需要强调的是，Fisher rank 或 pseudo-CRLB 只能说明信息结构是否具备直接或间接约束能力，不能单独证明 RFOC 有效。RF09 已经显示，即使多视线 \texttt{rhodot} 使速度 Fisher rank 提升到 3，RF-SUF-only 仍没有形成更好的 reference $K$。因此，本章将 Fisher/CRLB 放在信息结构解释的位置，而不是作为 RFOC 性能优势的证明。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{../../assets/figures/ch04_rfoc/ch04_rfoc_multiframe_observability_proxy.png}
+  \caption{雷达 $\rho/\theta/\phi$ 量测下的多帧 Fisher/pseudo-CRLB 可观性代理结果。}
+  \label{fig:ch04_rfoc_observability_proxy}
+\end{figure}
+
+\section{实验组织与任务完成状态}
+\label{sec:rfoc_task_audit}
+
+本章实验不预设 RFOC 一定有效，而是按“量测通道、几何变化、动力学耦合、噪声尺度、reference 诊断和 OC 子空间”逐项隔离。表 \ref{tab:ch04_rfoc_task_audit} 给出本章 RFOC 能力边界探索的任务完成状态。这里的“完成”不等于找到正向性能场景，而是表示对应任务是否已能支撑当前能力边界结论。
+
+\begin{longtable}{p{0.14\linewidth}p{0.16\linewidth}p{0.35\linewidth}p{0.27\linewidth}}
+\caption{RFOC 能力边界任务完成审计压缩表。}
+\label{tab:ch04_rfoc_task_audit}\\
+\toprule
+任务 & 当前状态 & 可写入论文的作用 & 不应外推的说法 \\
+\midrule
+\endfirsthead
+\toprule
+任务 & 当前状态 & 可写入论文的作用 & 不应外推的说法 \\
+\midrule
+\endhead
+T00 正负锚点和变量差异 & 完成 & 提供 SAR 正例、tracking 负例和量测替换消融的变量对照 & 不把 SAR 正例直接迁移成 tracking 正例 \\
+T01 量测通道能力边界 & 完成 & 支撑“速度 rank 满秩不是充分条件，\texttt{range+Doppler} 更接近 RF 激活条件” & 不写“有 Doppler 就一定有效” \\
+T02 几何变化与匹配区切换边界 & 边界关闭 & 支撑“任意 switching、最小 matching-area schedule 和局部窗口裁剪不足以构造正例” & 不把 RF11 或 RF13-A 视作真实 SAR 正例 \\
+T03 动力学耦合与多帧可观性边界 & 部分完成 / 边界关闭 & 支撑 Fisher/pseudo-CRLB 只作信息结构解释 & 不写“多帧 rank 提升证明 RFOC 生效” \\
+T04 Q/R 噪声尺度与一致性边界 & 部分完成 / 边界关闭 & 支撑“当前失败不是简单 R 标量缩放可以修复” & 不写“Q/R 全部完整排查完毕” \\
+T05 RF 实现与 reference 诊断 & 完成 & 支撑“负结果不是 reference 口径或点云没动造成的简单假阴性” & 不把 Gaussian reference 单一口径当唯一依据 \\
+T06 OC 子空间与权重设计边界 & 完成到当前边界 & 支撑“OC 可解释为一致性修正，需隔离 CKF+OC-like；RF14-A 低成本多帧 OC 未通过” & 不把 OC-alone 或 RF14-A debug 苗头归因给 RF-SUF \\
+T07 候选有效场景组合与正式验证 & 边界关闭 & 支撑“没有候选进入 50MC formal，不继续同类调参” & 不把 RF12-b debug、RF13-A/B 或 RF14-A 写成正式正例 \\
+T08 最终算法逻辑与论文表述收口 & 部分完成 & 已形成能力边界正文、公式、引用和图表落版材料 & 最终模板整合和图件复制仍未完成 \\
+\bottomrule
+\end{longtable}
+
+\section{实验结果与能力边界}
+\label{sec:rfoc_boundary_results}
+
+第一组实验验证纯 $\rho/\theta/\phi$ 量测边界。RF00-RF07 分别引入弱角度几何、近距离快速角度变化、低更新率、S-turn 机动、角度分支边界和非线性误差 sigma 传播等压力因素，但 \texttt{Kbetter} 基本在 0.5 附近，\texttt{Kgain} 接近 0，stress-window RMSE 也未形成稳定改善。该结果说明，在基础三维位置类量测条件下，单纯增加几何压力或机动强度不足以激活 RF-SUF。
+
+第二组实验验证速度通道假设。RF08 加入单站 \texttt{rhodot} 后，速度 Fisher rank 从 0 提升到 1；RF09 加入三个分离站位的 \texttt{rhodot} 投影后，速度 Fisher rank 提升到 3。但 RF09 经白化 reference 复核后得到明确负结果：\texttt{Kbetter=0.031}、\texttt{Kgain=-0.355}。这说明“速度子空间可观”并不是 RFOC 激活的充分条件。
+
+第三组实验定位失败层面。RF09 shape 诊断显示 RF 点云确实产生形状变化，\texttt{sigma\_gram\_diff=0.164}、\texttt{pair\_symmetry\_err=0.157}，但该形状进入 $\rho/\theta/\phi+3rhodot$ 量测统计后，\texttt{Pzz/Pxz/K} 的 used-vs-std 差异只有约 \texttt{1e-4} 量级，且 Kalman gain 反而更远离 reference。上一拍后验传播 reference 会将 RF09 的负结果缓和到 \texttt{Kbetter=0.318}、\texttt{Kgain=-0.030}，但仍不能让 RF-SUF-only 过筛。图 \ref{fig:ch04_rfoc_rf09_shape} 展示 RF09 shape screen 的机制诊断结果。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{../../assets/figures/ch04_rfoc/ch04_rfoc_rf09_shape_diagnostics.png}
+  \caption{RF09 多视线 \texttt{rhodot} 场景下 RF-SUF 与 CKF 的 reference 机制诊断。}
+  \label{fig:ch04_rfoc_rf09_shape}
+\end{figure}
+
+第四组实验将 SAR 正例与 RF09 负例放到同一条 shape 诊断链中对照。clean SAR \texttt{range+Doppler} 正例中，RF-SUF-only 的 \texttt{Pzz/Pxz/K} used-vs-std 差异达到 \texttt{1e-2} 量级，\texttt{Kbetter=0.983}、\texttt{Kgain=0.587}；RF09 中同类差异约为 \texttt{1e-4}，且 \texttt{Kgain} 为负。该对照说明，RF 点云形状变化不是充分条件，关键是量测统计结构能否把该形状转化为更好的 \texttt{Pzz/Pxz/K}。
+
+第五组实验在 tracking runner 中构造 \texttt{range+Doppler} 放宽场景。RF10 的 \texttt{Kbetter=0.566}、\texttt{Kgain=0.116}，并且 \texttt{Pzz/Pxz/K} used-vs-std 差异提升到 \texttt{1e-1} 量级，是当前本章最强机制苗头。图 \ref{fig:ch04_rfoc_rf10_rd} 展示 RF10 的机制诊断结果。不过，RF10 仍未达到 screen 机制线，也没有形成稳定性能收益。随后 RF11 任意 switching、RF10 简单 R 缩放和 RF12 局部窗口裁剪均未稳定通过筛选。尤其 RF12-b 虽然单次 debug 达到 \texttt{Kbetter=0.714}、\texttt{Kgain=0.157}，但 10MC screen 回落到 \texttt{Kbetter=0.429}、\texttt{Kgain=0.099}，RMSE 基本不动。图 \ref{fig:ch04_rfoc_rf12b} 展示 RF12-b 复核结果。
+
+第六组实验进一步关闭了三个低成本解释方向。RF13-A 将任意 station switching 改为地面 matching-area landmark schedule，形成 252 个候选、50 个预加载候选、14 个 active unique landmarks，switch fraction 达到 \texttt{0.627}，但 RF-SUF-only 10MC screen 仍为 \texttt{Kbetter=0.225}、\texttt{Kgain=-0.062}。RF13-B 在此基础上补入 SAR \texttt{range+Hz Doppler} 统计和 landmark uncertainty 等效 \texttt{R\_eq}，使 \texttt{Pzz/Pxz/K} 差异恢复到 \texttt{1e-1} 量级，但 RF-SUF-only 仍为 \texttt{Kbetter=0.167}、\texttt{Kgain=-0.136}，说明量测统计响应幅度本身仍不是充分条件。RF14-A 又在 RF10 上加入 sliding multi-frame information OC，并设置 \texttt{CKF+MultiFrameOC-like} 控制；10MC screen 中 \texttt{RF-SUF+MultiFrameOC} 为 \texttt{Kbetter=0.487}、\texttt{Kgain=0.020}，且相对 CKF 控制没有 RMSE 或一致性归因优势。因此，RF10 的机制苗头不能通过最小 matching-area schedule、单独补齐 SAR 统计或低成本多帧 OC 权重稳定放大。
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{../../assets/figures/ch04_rfoc/ch04_rfoc_rf10_rd_diagnostics.png}
+  \caption{RF10 \texttt{range+Doppler} 放宽场景下 RF-SUF 与 CKF 的 reference 机制诊断。}
+  \label{fig:ch04_rfoc_rf10_rd}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.82\linewidth]{../../assets/figures/ch04_rfoc/ch04_rfoc_rf12b_diagnostics.png}
+  \caption{RF12-b tight-positive-kernel 复核场景下的机制诊断。}
+  \label{fig:ch04_rfoc_rf12b}
+\end{figure}
+
+表 \ref{tab:ch04_rfoc_measurement_boundary} 和表 \ref{tab:ch04_rfoc_shape_contrast} 分别压缩量测通道边界与 RF 点云统计响应 / 归因边界。
+
+\begin{longtable}{p{0.15\linewidth}p{0.2\linewidth}p{0.28\linewidth}p{0.16\linewidth}p{0.15\linewidth}}
+\caption{量测通道能力边界对照表。}
+\label{tab:ch04_rfoc_measurement_boundary}\\
+\toprule
+场景 & 量测/几何变化 & 关键机制指标 & 性能现象 & 边界判断 \\
+\midrule
+\endfirsthead
+\toprule
+场景 & 量测/几何变化 & 关键机制指标 & 性能现象 & 边界判断 \\
+\midrule
+\endhead
+基础 $\rho/\theta/\phi$ & 单雷达三维位置量测 & RF-SUF-only 约 \texttt{Kbetter≈0.49}，\texttt{Kgain≈0} & RMSE 与 CKF 基本重合 & 纯位置类量测未激活 RF-SUF \\
+RF08 & $\rho/\theta/\phi+rhodot$，单站径向速度 & \texttt{Kbetter=0.484}，\texttt{Kgain≈0} & 无稳定 RMSE 收益 & 单一速度投影不足 \\
+RF09 whitened & $\rho/\theta/\phi+3rhodot$，多视线速度投影 & \texttt{Kbetter=0.031}，\texttt{Kgain=-0.355} & stress-window RMSE 与 CKF 基本重合 & 速度 Fisher rank 满秩仍不是充分条件 \\
+SAR 正例 & clean SAR \texttt{range+Doppler} & \texttt{Kbetter=0.983}，\texttt{Kgain=0.587}，\texttt{Pzz/Pxz/K} diff 为 \texttt{1.432e-02 / 5.093e-03 / 1.885e-02} & 可观察到 RF-SUF 正响应 & \texttt{range+Doppler} 可利用 RF 点云形状 \\
+RF10 & tracking runner 单站 \texttt{range+Doppler} & \texttt{Kbetter=0.566}，\texttt{Kgain=0.116}，\texttt{Pzz/Pxz/K} diff 为 \texttt{2.231e-01 / 1.269e-01 / 2.819e-01} & stress-window 位置/速度 RMSE 小幅改善约 \texttt{0.4\% / 2.8\%} & 最强机制苗头，但仍未过 screen 线 \\
+\bottomrule
+\end{longtable}
+
+\begin{longtable}{p{0.18\linewidth}p{0.22\linewidth}p{0.22\linewidth}p{0.16\linewidth}p{0.16\linewidth}}
+\caption{RF 点云统计响应与归因边界对照表。}
+\label{tab:ch04_rfoc_shape_contrast}\\
+\toprule
+场景 & 点云形状现象 & 量测统计响应 & Reference 机制结果 & 论文解释 \\
+\midrule
+\endfirsthead
+\toprule
+场景 & 点云形状现象 & 量测统计响应 & Reference 机制结果 & 论文解释 \\
+\midrule
+\endhead
+RF09 tracking 负例 & \texttt{sigma\_gram\_diff=0.164}，\texttt{pair\_symmetry\_err=0.157} & \texttt{Pzz/Pxz/K} diff 为 \texttt{1.55e-4 / 1.49e-4 / 1.98e-4} & \texttt{Kbetter=0.031}，\texttt{Kgain=-0.355} & RF 点云确实变化，但 $\rho/\theta/\phi+3rhodot$ 没有把形状转成更好 $K$ \\
+SAR \texttt{range+Doppler} 正例 & 后验传播点云与标准 CKF 点云形成可用差异 & \texttt{Pzz/Pxz/K} diff 为 \texttt{1.432e-02 / 5.093e-03 / 1.885e-02} & \texttt{Kbetter=0.983}，\texttt{Kgain=0.587} & \texttt{range+Doppler} 能把 RF 点云形状转成正机制响应 \\
+RF10 tracking proxy & \texttt{range+Doppler} 明显放大量测统计差异 & \texttt{Pzz/Pxz/K} diff 为 \texttt{2.231e-01 / 1.269e-01 / 2.819e-01} & \texttt{Kbetter=0.566}，\texttt{Kgain=0.116} & 说明机制方向正确，但固定单站和当前几何仍不足以交付正例 \\
+RF12-b screen & 局部正响应不可稳定复制 & 10MC 后机制响应回落 & \texttt{Kbetter=0.429}，\texttt{Kgain=0.099}，RMSE 基本不动 & 裁剪局部窗口不能替代真实适用场景 \\
+RF13-B full SAR statistics & \texttt{sar\_rd + R\_eq} 恢复统计响应幅度 & \texttt{Pzz/Pxz/K} diff 为 \texttt{1.238e-01 / 4.640e-02 / 1.520e-01} & \texttt{Kbetter=0.167}，\texttt{Kgain=-0.136} & 统计响应幅度不等于正向 reference 改善 \\
+RF14-A MultiFrameOC & 多帧信息 OC 可产生协方差补偿 & RF 版本相对 CKF control 无优势 & \texttt{Kbetter=0.487}，\texttt{Kgain=0.020} & 低成本 OC 权重不能把 RF10 苗头转成 RF 可归因收益 \\
+\bottomrule
+\end{longtable}
+
+综合上述结果，本章当前不能写成“RFOC 在 INS + 雷达 $\rho/\theta/\phi$ 跟踪场景中稳定优于 CKF”。更稳妥且有实验证据支撑的结论是：RFOC 的 RF-SUF 收益依赖“后验点云传播形状 + 量测非线性统计结构 + 合适几何/匹配区演化”的共同作用。若量测模型不能把 RF 点云形状稳定转化为更准确的 \texttt{Pzz/Pxz/K}，则即使速度 Fisher rank 提高，RFOC 也不会自然产生性能优势。
+
+表 \ref{tab:ch04_rfoc_final_boundary} 给出本章最终能力边界结论。
+
+\begin{longtable}{p{0.18\linewidth}p{0.24\linewidth}p{0.27\linewidth}p{0.23\linewidth}}
+\caption{最终能力边界结论表。}
+\label{tab:ch04_rfoc_final_boundary}\\
+\toprule
+条件 & 已观察实验现象 & 允许写入论文的结论 & 禁止写法 \\
+\midrule
+\endfirsthead
+\toprule
+条件 & 已观察实验现象 & 允许写入论文的结论 & 禁止写法 \\
+\midrule
+\endhead
+纯 $\rho/\theta/\phi$ 三维位置量测 & RF00-RF07 中 \texttt{Kbetter} 约在 0.5 附近，\texttt{Kgain} 接近 0 & 当前三维位置类量测下 RF-SUF 没有形成稳定 reference 优势 & RFOC 在所有雷达跟踪中无效 \\
+单站或多视线 \texttt{rhodot} & RF08/RF09 提高速度信息，但 RF09 whitened 为明确负结果 & 速度可观性增强不是 RF-SUF 激活充分条件 & 速度 Fisher rank 满秩即可激活 RFOC \\
+\texttt{range+Doppler} & SAR 正例强正响应，RF10 出现机制苗头 & \texttt{range+Doppler} 更接近 RF 激活条件，但还需要合适几何/匹配区演化 & 只要有 \texttt{range+Doppler} 就稳定优于 CKF \\
+任意 switching 或局部窗口裁剪 & RF11 变弱，RF12-b 10MC screen 失败 & 简单几何切换或挑选窗口不足以构成适用场景 & RF12-b debug 单次过线可作为正式正例 \\
+Matching-area schedule / full SAR statistics & RF13-A schedule 连通但 \texttt{Kbetter=0.225}，RF13-B 恢复 \texttt{Pzz/Pxz/K} 幅度但 \texttt{K\_gain} 为负 & 匹配区形式、切换比例和 SAR 统计幅度均不是充分条件 & 把 RF13-A/B 写成北京 SAR 正例 \\
+OC-like 一致性补偿 & CKF+OC-like 可复现若干一致性变化 & OC 收益必须和 RF-SUF 收益隔离解释 & 把 OC-alone 收益写成 RF 点云继承收益 \\
+Multi-frame information OC & RF14-A debug 有苗头但 10MC screen 未通过，且 RF 版本不优于 CKF+MultiFrameOC-like & 低成本多帧 OC 权重不能形成 RF 可归因收益 & 把 RF14-A debug 单次苗头写成新 OC 正例 \\
+后续正向探索 & 当前证据指向高保真北京 INS/SAR 链条复核 & 若继续实验，应重建 candidate selection、完整误差结构和 reference 诊断 & 继续重复 RF10/RF12 局部裁剪、RF13 小变体或 RF14-A 权重微调 \\
+\bottomrule
+\end{longtable}
+
+因此，本章适合表述为 RFOC 能力边界验证：在纯 $\rho/\theta/\phi$ 及简单 \texttt{rhodot} 扩展条件下，RFOC 不应作为稳定性能优势主线；\texttt{range+Doppler} 是更接近激活条件的方向，但固定单站、任意 switching、简单调 R、局部窗口裁剪、最小 matching-area schedule、单独补齐 SAR 统计和低成本多帧 OC 权重仍不足以形成可交付正例。后续如果继续寻找正向场景，应转向更高保真北京 INS/SAR 链条复核，而不是继续重复 RF10/RF12/RF13/RF14-A 的小变体。
+
+\section{本章小结}
+\label{sec:rfoc_summary}
+
+本章围绕 INS 辅助雷达 $\rho/\theta/\phi$ 跟踪场景，系统检验了 RFOC 从 SAR/INS \texttt{range+Doppler} 正例迁移到三维位置类量测时的适用边界。实验结果表明，RF-SUF 的收益不能只由速度可观性、几何压力、过程/量测噪声缩放、局部窗口选择、匹配区 schedule 或 OC 权重单独解释。RF09 的多视线 \texttt{rhodot} 尝试虽然将速度 Fisher rank 提升到 3，但 RF-SUF-only 仍未形成更接近 high-sample reference 的 Kalman gain；RF09 shape 诊断进一步说明，RF 点云确实发生形状变化，但该变化没有被当前量测统计转化为更好的 \texttt{Pzz/Pxz/K}。与之相对，SAR \texttt{range+Doppler} 正例和 RF10 tracking proxy 均显示，只有当量测统计结构能够显著放大后验点云传播形状时，RF 机制才可能出现正响应。
+
+因此，本章更适合形成能力边界结论，而不是强行宣称 RFOC 在当前 $\rho/\theta/\phi$ tracking 场景中稳定优于 CKF。当前证据支持的表述是：RFOC 的有效性依赖“后验点云传播形状、量测非线性统计结构和合适几何/匹配区演化”的共同作用；在纯三维位置量测和简单 \texttt{rhodot} 扩展下，RFOC 尚不能作为稳定性能优势主线。RF13-A/B 和 RF14-A 进一步说明，低成本匹配区 proxy、full SAR statistics 补齐和多帧 OC 权重也不足以替代真实北京 INS/SAR 链条。若后续继续寻找正向场景，应转向更高保真北京链条复核，而不是继续裁剪 RF10/RF12、补 RF13 小变体或微调 RF14-A 权重。
+
+% 落版遗留项：
+% 1. 根据最终模板决定是否保留手动公式编号。
+% 2. 核心图件已复制到 assets/figures/ch04_rfoc/；进入最终模板后按模板 figures 目录再调整路径。
+% 3. 用参考文献系统生成最终编号。
+% 4. 复查禁止表述：不能写 RFOC 稳定优于 CKF、速度 rank 满秩即可激活 RFOC、RF12-b debug 是正式正例、RF13-A/B 是 SAR 正例或 RF14-A debug 苗头是新 OC 正例。

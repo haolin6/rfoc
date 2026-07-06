@@ -1,0 +1,31 @@
+# src 保留滤波器 RMSE 对比
+
+- 创建时间：2026-05-25 15:45:12
+- MC 次数：20
+- 场景：`src/main.m` 几何，航向角 `+30 deg`，匹配区网格中心为目标点。
+- 离线匹配区：50 个，`greedy_rec` 递推步长 `0.6 s`。
+- 量测场景：`outlier_only`，粗差模型：`mean_shift`，sigma倍率：1，均值偏移：`[1000; 300]`。
+- SAR更新帧分段数量：clean=39, outlier=6, recovery=15。
+- 图像：`src_retained_filter_rmse_all_wrongmatch_gate_groupB_range_2u_mc20.png`
+
+- 图中红色阴影带标记粗差窗口。
+
+![src retained filter RMSE](src_retained_filter_rmse_all_wrongmatch_gate_groupB_range_2u_mc20.png)
+
+| Filter | status | valid runs | whole pos RMSE/m | whole vel RMSE/(m/s) | final pos RMSE/m | final vel RMSE/(m/s) |
+|---|---|---:|---:|---:|---:|---:|
+| CKF-15D | ok | 20 | 425.325 | 26.1575 | 204.295 | 9.63423 |
+| CKF-3SigmaSkip-15D | ok | 20 | 220.59 | 11.2931 | 244.483 | 16.1226 |
+| Huber-CKF-15D | ok | 20 | 255.013 | 16.492 | 97.971 | 8.42901 |
+| Huber-RFOC-CKF-15D | ok | 20 | 328.924 | 16.3263 | 134.32 | 9.63328 |
+| ROCRCKF-credGate-15D | ok | 20 | 186.925 | 9.05096 | 39.7114 | 10.038 |
+
+## SAR更新帧分段 RMSE
+
+| Filter | clean pos | clean vel | outlier pos | outlier vel | recovery pos | recovery vel |
+|---|---:|---:|---:|---:|---:|---:|
+| CKF-15D | 274.956 | 20.3231 | 686.762 | 28.8893 | 515.118 | 33.9009 |
+| CKF-3SigmaSkip-15D | 184.917 | 11.2375 | 101.798 | 10.3222 | 118.218 | 11.2676 |
+| Huber-CKF-15D | 182.658 | 13.7758 | 270.624 | 15.6359 | 240.934 | 20.5142 |
+| Huber-RFOC-CKF-15D | 165.357 | 10.6692 | 590.814 | 22.0919 | 374.673 | 22.5136 |
+| ROCRCKF-credGate-15D | 135.925 | 8.82431 | 40.8154 | 9.04107 | 36.9949 | 8.35355 |
